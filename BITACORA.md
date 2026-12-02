@@ -80,4 +80,25 @@ Campo manual (lo completa Anthony: qué revisó, qué cambió y qué aprendió):
 
 ## 6. Clon limpio, CI y nube
 
-_(se completa al terminar la verificación desde un clon limpio en `%TEMP%`, el CI de GitHub Actions y el despliegue en Render)_
+### 6.1 Clon limpio en `%TEMP%` (fuera de `Downloads\1`, sin el `node_modules` compartido)
+
+| Paso | Resultado |
+|---|---|
+| `git clone https://github.com/ajrm18/jwt-rbac-practica-11` en `%TEMP%\p11-clon` | ok |
+| `npm ci` | 602 paquetes, sin errores |
+| `npm run lint` / `npm run build` | sin advertencias / `dist/main.js` generado |
+| `npm test -- --runInBand` | **83/83** |
+| API del clon (3011) + Kong con `kong.yml` y `entrypoint.sh` del clon (8010) + `verificar-seguridad.sh` | **11 PASS, 0 FAIL** |
+
+### 6.2 CI de GitHub Actions (`.github/workflows/ci.yml`)
+
+Primera ejecución sobre `08a10d0`: **success** en los dos jobs.
+
+| Job | Pasos | Resultado |
+|---|---|---|
+| API | `npm ci`, lint, build, unitarias, e2e con Postgres 16 de servicio, `npm audit --omit=dev` | 83/83 unitarias, 41/41 e2e, 0 vulnerabilidades |
+| Kong | secretos efímeros enmascarados, API + Kong con `docker compose`, `verificar-seguridad.sh`, imagen de Render construida y probada (`/kong-health` 200, `/productos` 401 sin token), imagen sin `JWT_SECRET` que no arranca | **11 PASS, 0 FAIL** |
+
+### 6.3 Nube (Render + Neon)
+
+_(se completa después del despliegue)_
