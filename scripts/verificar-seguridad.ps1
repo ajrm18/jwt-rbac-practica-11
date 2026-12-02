@@ -148,11 +148,15 @@ try {
   Write-Resultado 10 'POST /productos con admin y cuerpo invalido -> 400 (pasa RBAC, valida el pipe)' ($c -eq '400') "HTTP $c"
 
   # 11. Kong: 401 en el borde sin token (Server: kong) y 200 con token válido
+  # En Render, Cloudflare reescribe "Server" y deja el original en "x-render-origin-server".
+  # X-Kong-Response-Latency solo aparece cuando la respuesta la genera Kong (no la API).
   $c1 = Invoke-Peticion @("$Kong/productos")
-  $servidor = (Get-Content $cabeceras | Where-Object { $_ -match '^server:' } | Select-Object -First 1) -replace '^server:\s*', ''
+  $lineas = Get-Content $cabeceras
+  $origen = ($lineas | Where-Object { $_ -match '^(x-render-origin-server|server):\s*kong' } | Select-Object -First 1) -replace '^[^:]+:\s*', ''
+  $propia = @($lineas | Where-Object { $_ -match '^x-kong-response-latency:' }).Count
   $c2 = Invoke-Peticion @("$Kong/productos", '-H', "Authorization: Bearer $tv")
-  $ok = ($c1 -eq '401') -and ($servidor -match '^kong') -and ($c2 -eq '200')
-  Write-Resultado 11 'Kong: sin token 401 con Server: kong; con token valido 200' $ok "HTTP $c1 Server=$servidor / HTTP $c2"
+  $ok = ($c1 -eq '401') -and [bool]$origen -and ($propia -ge 1) -and ($c2 -eq '200')
+  Write-Resultado 11 'Kong: sin token 401 generado por Kong; con token valido 200' $ok "HTTP $c1 origen=$origen X-Kong-Response-Latency=$propia / HTTP $c2"
 
   Write-Host ''
   Write-Host "Resultado: $($script:pass) PASS, $($script:fail) FAIL de 11"

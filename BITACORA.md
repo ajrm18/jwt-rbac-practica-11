@@ -101,4 +101,19 @@ Primera ejecución sobre `08a10d0`: **success** en los dos jobs.
 
 ### 6.3 Nube (Render + Neon)
 
-_(se completa después del despliegue)_
+Blueprint `practica-11` con dos servicios (`ajrm18-p11-productos-api`, `ajrm18-p11-kong`) y Neon `practica-11`. Detalle en `docs/evidencia-nube.txt`.
+
+| Comprobación | Resultado |
+|---|---|
+| Health de la API / `/kong-health` | 200 / 200 |
+| Esquema en Neon | creado por la migración (`synchronize` apagado); se cargaron por la API los mismos 3 productos que en local |
+| Swagger en la nube | `securitySchemes.bearer` (http, bearer, JWT) |
+| Token de la nube | `{"alg":"HS256"}`, `sub`, `rol`, `iss=productos-api-p11`, `exp-iat=900` |
+| 7 variantes manipuladas contra la API | 401 todas |
+| 7 variantes contra Kong | 401 todas; 6 generadas por Kong (`x-render-origin-server: kong/3.6.1`) y la de solo relleno rechazada por la API (`via: kong`) |
+| `?jwt=<token>` en Kong / Admin API (`/consumers`, `:8001`) | 401 / 404 y sin conexión |
+| `verificar-seguridad.sh` y `.ps1` contra la nube | **11 PASS, 0 FAIL** en los dos |
+
+Corrección encontrada en la nube: Render pasa por Cloudflare, que cambia la cabecera `Server` a `cloudflare` y deja la original en `x-render-origin-server`. La comprobación 11 dio FAIL aunque Kong respondió bien (falso negativo). El script ahora acepta esa cabecera y exige `X-Kong-Response-Latency`, que Kong solo pone en sus propias respuestas.
+
+Pendiente de Anthony: buscar en los logs de Render los `correlation_id` listados al final de `docs/evidencia-nube.txt`. No se usó la clave de API de Render.

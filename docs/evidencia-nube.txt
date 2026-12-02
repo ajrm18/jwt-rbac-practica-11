@@ -1,0 +1,102 @@
+Practica 11 - Fase 3: verificacion en la nube (Render + Neon)
+API:  https://ajrm18-p11-productos-api.onrender.com (Node 24, NODE_ENV=production, Neon practica-11)
+Kong: https://ajrm18-p11-kong.onrender.com (imagen kong-gateway/Dockerfile, plantilla kong.cloud.yml + entrypoint.sh)
+Herramienta: fetch de Node (curl.exe de este equipo falla con CRYPT_E_NO_REVOCATION_CHECK por el antivirus, R25).
+
+== 0. Carga de datos en Neon (R26) ==
+Neon estaba vacia; la tabla la creo la migracion (synchronize apagado en produccion). Se cargaron por la API, con el token
+de admin, los mismos 3 productos de la base local: 1 Teclado mecanico RGB, 2 Mouse inalambrico, 3 Monitor 24 (POST -> 201).
+
+Fecha: 2026-12-02T03:38:25.020Z  (sello de correlation id: cid-nube-mx5kt18b-*)
+
+== 1. Salud y Swagger ==
+GET API /api/v1/health                         HTTP 200  origen=Render  {"status":"ok","baseDatos":"conectada"}
+GET Kong /kong-health                          HTTP 200  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"kong ok"}
+Swagger /api/docs-json: securitySchemes={"bearer":{"scheme":"bearer","bearerFormat":"JWT","type":"http"}}
+
+== 2. Login (por la API y por Kong) ==
+Token viewer (API): eyJhbGciOiJIUzI1NiIs...(193) cabecera={"alg":"HS256","typ":"JWT"} payload: sub=2 rol=viewer iss=productos-api-p11 exp-iat=900s
+Login por Kong /auth/login (ruta publica): token recibido
+Login clave incorrecta (API)                   HTTP 401  origen=Render  {"message":"Credenciales inválidas","error":"Unauthorized","statusCode":401}
+Login usuario inexistente (API)                HTTP 401  origen=Render  {"message":"Credenciales inválidas","error":"Unauthorized","statusCode":401}
+
+== 3. Tokens contra API directa (https://ajrm18-p11-productos-api.onrender.com/api/v1/productos) ==
+token viewer valido                            HTTP 200  origen=Render  [{"id":1,"nombre":"Teclado mecanico RGB","precio":55,"categoria":"electronica"},{"id":2,"nombre":"Mouse inalam
+sin token                                      HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+firma_caracter_medio                           HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+firma_ultimo_solo_relleno                      HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+firma_ultimo_bit_util                          HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+payload_rol_admin                              HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+alg_none                                       HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+token_expirado                                 HTTP 401  origen=Render  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+
+== 3. Tokens contra Kong (https://ajrm18-p11-kong.onrender.com/productos) ==
+token viewer valido                            HTTP 200  origen=cloudflare via=kong/3.6.1  [{"id":1,"nombre":"Teclado mecanico RGB","precio":55,"categoria":"electronica"},{"id":2,"nombre":"Mouse inalam
+sin token                                      HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Unauthorized"}
+firma_caracter_medio                           HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Invalid signature"}
+firma_ultimo_solo_relleno                      HTTP 401  origen=cloudflare via=kong/3.6.1  {"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+firma_ultimo_bit_util                          HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Invalid signature"}
+payload_rol_admin                              HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Invalid signature"}
+alg_none                                       HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Bad token; invalid alg"}
+token_expirado                                 HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"exp":"token expired"}
+
+== 4. Otros controles en Kong ==
+GET /productos?jwt=<token valido> (sin cabecera) HTTP 401  origen=kong/3.6.1 (respuesta generada por Kong)  {"message":"Unauthorized"}
+DELETE /productos/1 con viewer (pasa Kong, API 403) HTTP 403  origen=cloudflare via=kong/3.6.1  {"message":"No tienes permiso para esta operación","error":"Forbidden","statusCode":403}
+GET /productos/1 con viewer por Kong           HTTP 200  origen=cloudflare via=kong/3.6.1  {"id":1,"nombre":"Teclado mecanico RGB","precio":55,"categoria":"electronica","_links":{"self":{"href":"/api/v
+Admin API? /consumers                          HTTP 404  origen=kong/3.6.1 (respuesta generada por Kong)  {
+  "message":"no Route matched with those values",
+  "request_id":"f982113bc630b6623ec42012803d4d57"
+}
+Admin API? /jwts                               HTTP 404  origen=kong/3.6.1 (respuesta generada por Kong)  {
+  "message":"no Route matched with those values",
+  "request_id":"cd2dc848cfdc3a60d705247a6dbab841"
+}
+Admin API? https://ajrm18-p11-kong.onrender.com:8001/status: sin respuesta (UND_ERR_CONNECT_TIMEOUT)
+
+Correlation ids para buscar en los logs de Render: cid-nube-mx5kt18b-login-mal, cid-nube-mx5kt18b-api-sin-token, cid-nube-mx5kt18b-kong-sin-token, cid-nube-mx5kt18b-viewer-delete
+
+== 5. verificar-seguridad contra la nube ==
+> bash scripts/verificar-seguridad.sh https://ajrm18-p11-productos-api.onrender.com/api/v1 https://ajrm18-p11-kong.onrender.com
+  (con CURL_HOME apuntando a un .curlrc temporal con ssl-no-revoke: el certificado se verifica, solo se omite la consulta
+   de revocacion que el antivirus de este equipo bloquea)
+PASS  1  GET /health es publico (sin token)  (HTTP 200)
+PASS  2  GET /productos sin token -> 401  (HTTP 401)
+PASS  3  Login fallido: 401 'Credenciales inválidas' identico en los dos casos  (HTTP 401 / 401)
+PASS  4  Login viewer: solo access_token, HS256, 15 min, iss  (HTTP 200 claves=access_token alg=HS256 exp-iat=900 iss=productos-api-p11)
+PASS  5  GET /productos con token de viewer -> 200  (HTTP 200)
+PASS  6  Firma alterada (caracter del medio) -> 401  (HTTP 401)
+PASS  7  Payload cambiado a rol admin con la firma original -> 401  (HTTP 401)
+PASS  8  Token con alg none -> 401  (HTTP 401)
+PASS  9  POST /productos con viewer -> 403  (HTTP 403)
+PASS 10  POST /productos con admin y cuerpo invalido -> 400 (pasa RBAC, valida el pipe)  (HTTP 400)
+PASS 11  Kong: sin token 401 generado por Kong; con token valido 200  (HTTP 401 origen=kong/3.6.1 X-Kong-Response-Latency=1 / HTTP 200)
+
+Resultado: 11 PASS, 0 FAIL de 11
+
+> .\scripts\verificar-seguridad.ps1 -Api https://ajrm18-p11-productos-api.onrender.com/api/v1 -Kong https://ajrm18-p11-kong.onrender.com
+PASS  1  GET /health es publico (sin token)  (HTTP 200)
+PASS  2  GET /productos sin token -> 401  (HTTP 401)
+PASS  3  Login fallido: 401 'Credenciales invalidas' identico en los dos casos  (HTTP 401 / 401)
+PASS  4  Login viewer: solo access_token, HS256, 15 min, iss  (HTTP 200 claves=access_token alg=HS256 exp-iat=900 iss=productos-api-p11)
+PASS  5  GET /productos con token de viewer -> 200  (HTTP 200)
+PASS  6  Firma alterada (caracter del medio) -> 401  (HTTP 401)
+PASS  7  Payload cambiado a rol admin con la firma original -> 401  (HTTP 401)
+PASS  8  Token con alg none -> 401  (HTTP 401)
+PASS  9  POST /productos con viewer -> 403  (HTTP 403)
+PASS 10  POST /productos con admin y cuerpo invalido -> 400 (pasa RBAC, valida el pipe)  (HTTP 400)
+PASS 11  Kong: sin token 401 generado por Kong; con token valido 200  (HTTP 401 origen=kong/3.6.1 X-Kong-Response-Latency=1 / HTTP 200)
+
+Resultado: 11 PASS, 0 FAIL de 11
+
+Nota: en la primera corrida la comprobacion 11 dio FAIL aunque Kong respondio bien: Render pasa por Cloudflare, que
+reescribe la cabecera Server a 'cloudflare' y deja la original en x-render-origin-server: kong/3.6.1. Se corrigio el script
+para aceptar esa cabecera y exigir X-Kong-Response-Latency (solo la pone Kong cuando la respuesta es suya).
+
+== 6. Logs de Render ==
+No se leyeron desde aqui: no se uso la clave de API de Render (decision del autor, para no arriesgar otros servicios).
+Para comprobarlos en el dashboard (ajrm18-p11-productos-api -> Logs) buscar los correlation id de la seccion 4:
+  - cid-...-login-mal         -> auth.login.failed  motivo password_incorrecta
+  - cid-...-api-sin-token     -> auth.unauthorized  motivo sin_token
+  - cid-...-viewer-delete     -> auth.forbidden     motivo rol_insuficiente
+  - cid-...-kong-sin-token    -> NO debe aparecer (Kong lo rechazo antes de llegar a la API)

@@ -110,7 +110,7 @@ $env:ADMIN_PASSWORD = '...'; $env:VIEWER_PASSWORD = '...'
 .\scripts\verificar-seguridad.ps1 -Api https://ajrm18-p11-productos-api.onrender.com/api/v1 -Kong https://ajrm18-p11-kong.onrender.com
 ```
 
-`bash scripts/verificar-seguridad.sh <URL_API> <URL_KONG>` hace lo mismo en Linux y Git Bash. Son 11 comprobaciones: health público, 401 sin token, mismo 401 en los dos fallos de login, token con solo `access_token`, HS256 y 15 min, lectura del viewer, firma alterada, payload alterado, `alg: none`, 403 del viewer, 400 del admin con un cuerpo inválido, y Kong (401 con `Server: kong` y 200 con un token válido).
+`bash scripts/verificar-seguridad.sh <URL_API> <URL_KONG>` hace lo mismo en Linux y Git Bash. Son 11 comprobaciones: health público, 401 sin token, mismo 401 en los dos fallos de login, token con solo `access_token`, HS256 y 15 min, lectura del viewer, firma alterada, payload alterado, `alg: none`, 403 del viewer, 400 del admin con un cuerpo inválido, y Kong (401 generado por Kong y 200 con un token válido; en Render la cabecera original llega como `x-render-origin-server`).
 
 ## Resultados
 
@@ -119,6 +119,7 @@ $env:ADMIN_PASSWORD = '...'; $env:VIEWER_PASSWORD = '...'
 | Unitarias | 83/83 |
 | e2e (Postgres real) | 41/41 |
 | `verificar-seguridad` local (`.sh` y `.ps1`) | 11/11 PASS |
+| `verificar-seguridad` en el CI y contra la nube (Render + Neon) | 11/11 PASS (`docs/evidencia-nube.txt`) |
 | Tokens manipulados (API y Kong) | 401 en todas las variantes (`docs/evidencia-tokens.txt`, `docs/evidencia-kong.txt`) |
 | Logs de auditoría | 0 secretos en el log (`docs/evidencia-logs.txt`) |
 | TLS local | 200 con `-k`, rechazado sin `-k` (`docs/evidencia-tls.txt`) |

@@ -116,10 +116,14 @@ c=$(pedir -X POST "$API/productos" -H "Authorization: Bearer $TA" -H 'Content-Ty
 [ "$c" = 400 ]; resultado 10 "POST /productos con admin y cuerpo invalido -> 400 (pasa RBAC, valida el pipe)" $? "HTTP $c"
 
 # 11. Kong: rechaza sin token en el borde (Server: kong) y deja pasar un token valido
-c1=$(pedir "$KONG/productos"); srv=$(grep -i '^server:' "$TMP/cab" | tr -d '\r' | cut -d' ' -f2)
+# En Render, Cloudflare reescribe "Server" y deja el original en "x-render-origin-server".
+# X-Kong-Response-Latency solo aparece cuando la respuesta la genera Kong (no la API).
+c1=$(pedir "$KONG/productos")
+srv=$(grep -iE '^(x-render-origin-server|server):' "$TMP/cab" | tr -d '\r' | grep -io 'kong[^ ]*' | head -1)
+propia=$(grep -ic '^x-kong-response-latency:' "$TMP/cab")
 c2=$(pedir "$KONG/productos" -H "Authorization: Bearer $TV")
-[ "$c1" = 401 ] && printf '%s' "$srv" | grep -qi '^kong' && [ "$c2" = 200 ]
-resultado 11 "Kong: sin token 401 con Server: kong; con token valido 200" $? "HTTP $c1 Server=$srv / HTTP $c2"
+[ "$c1" = 401 ] && [ -n "$srv" ] && [ "$propia" -ge 1 ] && [ "$c2" = 200 ]
+resultado 11 "Kong: sin token 401 generado por Kong; con token valido 200" $? "HTTP $c1 origen=${srv:-?} X-Kong-Response-Latency=$propia / HTTP $c2"
 
 echo
 echo "Resultado: $PASS PASS, $FAIL FAIL de 11"
