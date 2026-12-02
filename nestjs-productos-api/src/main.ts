@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configurarApp } from './configurar-app';
+import { opcionesHttps, PUERTO_HTTPS_POR_DEFECTO } from './https-options';
 
 const SWAGGER_CSS_ACCESIBLE = [
   '.swagger-ui .opblock.opblock-get .opblock-summary-method{background:#0b5cad}',
@@ -17,7 +18,10 @@ const SWAGGER_CSS_ACCESIBLE = [
 ].join('');
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Paso 8 (opcional): HTTPS local con certificado autofirmado si HTTPS_ENABLED=true y existen los archivos.
+  const { opciones: httpsOptions, aviso } = opcionesHttps();
+  const app = await NestFactory.create(AppModule, httpsOptions ? { httpsOptions } : {});
+  if (aviso) new Logger('Bootstrap').warn(aviso);
 
   configurarApp(app);
 
@@ -37,7 +41,11 @@ async function bootstrap() {
     customSiteTitle: 'API de Productos - Swagger',
   });
 
-  await app.listen(process.env.PORT ?? 3000);
+  const puerto = httpsOptions
+    ? (process.env.HTTPS_PORT ?? PUERTO_HTTPS_POR_DEFECTO)
+    : (process.env.PORT ?? 3000);
+  await app.listen(puerto);
+  new Logger('Bootstrap').log(`API escuchando en ${httpsOptions ? 'https' : 'http'}://localhost:${puerto}`);
 }
 
 bootstrap().catch((error: unknown) => {

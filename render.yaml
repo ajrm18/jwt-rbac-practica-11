@@ -1,0 +1,71 @@
+# Blueprint de Render - Practica 11 (Semana 11: JWT + RBAC).
+# autoDeployTrigger: checksPass -> Render solo despliega cuando el CI de GitHub Actions esta en verde.
+# Los secretos van con sync: false: Render los pide al crear el Blueprint y no quedan en el repositorio.
+services:
+  - type: web
+    name: ajrm18-p11-productos-api
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: nestjs-productos-api
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Misma version mayor que el CI (.github/workflows/ci.yml) y que engines.
+      - key: NODE_VERSION
+        value: "24"
+      # Claim iss de los tokens; Kong busca el consumer por este valor (key del jwt_secret).
+      - key: JWT_ISSUER
+        value: productos-api-p11
+      # Secretos (minimo 32 caracteres para JWT_SECRET; el mismo valor va en el servicio de Kong).
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: VIEWER_PASSWORD
+        sync: false
+      # Neon, base practica-11 (con ?sslmode=require); en produccion synchronize esta apagado
+      # y el esquema se crea con la migracion (migrationsRun).
+      - key: DATABASE_URL
+        sync: false
+
+  - type: web
+    name: ajrm18-p11-kong
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: kong-gateway
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /kong-health
+    autoDeployTrigger: checksPass
+    envVars:
+      # entrypoint.sh pone este valor en el consumer (Kong 3.6 no resuelve {vault://} en jwt_secrets).
+      - key: JWT_SECRET
+        sync: false
+      - key: KONG_DATABASE
+        value: "off"
+      - key: PORT
+        value: "10000"
+      - key: KONG_PROXY_LISTEN
+        value: 0.0.0.0:10000
+      # La Admin API no debe quedar publica (mostraria el secreto del consumer).
+      - key: KONG_ADMIN_LISTEN
+        value: "off"
+      - key: KONG_NGINX_WORKER_PROCESSES
+        value: "1"
+      - key: KONG_MEM_CACHE_SIZE
+        value: 64m
+      # Rate-limit por IP real del cliente detras de Cloudflare (leccion de la P9).
+      - key: KONG_TRUSTED_IPS
+        value: 0.0.0.0/0,::/0
+      - key: KONG_REAL_IP_HEADER
+        value: CF-Connecting-IP
+      - key: KONG_PROXY_ACCESS_LOG
+        value: /dev/stdout
+      - key: KONG_PROXY_ERROR_LOG
+        value: /dev/stderr

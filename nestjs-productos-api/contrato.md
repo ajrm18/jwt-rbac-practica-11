@@ -1,5 +1,7 @@
 # Contrato de API — Semana 1
 
+> **Semana 11:** todas las rutas de productos exigen ahora la cabecera `Authorization: Bearer <access_token>` (401 sin token o con un token inválido). Crear, reemplazar, actualizar y eliminar exigen además el rol `admin` (403 para `viewer`). El token se obtiene con `POST /api/v1/auth/login`. `GET /api/v1/health` sigue siendo público.
+
 ## Endpoint: Listar productos
 
 | Campo               | Valor                                                |

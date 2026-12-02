@@ -1,0 +1,41 @@
+Practica 11 - Paso 8 (opcional): TLS local con certificado autofirmado
+Fecha: 2026-12-01 21:11 -0500
+
+== Certificado (Git Bash, openssl; certs/ esta en .gitignore y no se versiona) ==
+> openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -keyout certs/key.pem -out certs/cert.pem -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+subject=CN=localhost
+issuer=CN=localhost
+notAfter=Jan  1 02:10:27 2027 GMT
+X509v3 Subject Alternative Name: 
+DNS:localhost, IP Address:127.0.0.1
+> git check-ignore -v nestjs-productos-api/certs/key.pem
+.gitignore:14:certs/	nestjs-productos-api/certs/key.pem
+
+== Arranque con HTTPS_ENABLED=true (src/https-options.ts + main.ts) ==
+01/12/2026, 21:11:20     LOG [Bootstrap] API escuchando en https://localhost:3443
+
+== Pruebas con curl.exe (PowerShell) ==
+> curl.exe -k -s -i https://localhost:3443/api/v1/health
+HTTP/1.1 200 OK
+{"status":"ok","baseDatos":"conectada"}
+codigo de salida: 0
+
+> curl.exe -k -s -o NUL -w "%{http_code}" https://localhost:3443/api/v1/productos   (sin token)
+401
+
+> curl.exe -s -S https://localhost:3443/api/v1/health   (sin -k: el certificado autofirmado no es de confianza)
+curl: (60) schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - La cadena de certificación fue emitida por una entidad en la que no se confía.
+More details here: https://curl.se/docs/sslcerts.html
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the webpage mentioned above.
+codigo de salida: 60
+
+> curl.exe -s -S http://localhost:3443/api/v1/health   (HTTP plano contra el puerto TLS)
+curl: (52) Empty reply from server
+codigo de salida: 52
+
+Resultado: con -k (aceptar el autofirmado) responde 200 y la seguridad JWT sigue igual (401 sin token);
+sin -k el cliente rechaza el certificado (error 60, raiz no confiable), que es lo esperado con un autofirmado.
+Si HTTPS_ENABLED=true pero falta un archivo, la API avisa en una linea y sigue en HTTP (prueba src/https-options.spec.ts).
+En Render no se usa: Render termina TLS en su proxy con un certificado publico.
