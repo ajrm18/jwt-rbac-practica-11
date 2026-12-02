@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+coverage-e2e/
+*.tsbuildinfo
+*.log
+
+# Secretos: nunca se versionan (JWT_SECRET, contraseñas, DATABASE_URL)
+.env
+.env.*
+!.env.example
+
+# Paso 8: certificados TLS autofirmados locales
+certs/
+
+# Kong: configuración generada con el secreto ya sustituido
+kong-gateway/kong.generado.yml

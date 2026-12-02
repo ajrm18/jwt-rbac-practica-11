@@ -1,0 +1,24 @@
+_format_version: "3.0"
+
+# Práctica 11: solo la ruta de productos de la P9 (sin el BFF) más el login.
+services:
+  - name: productos-service
+    # La API usa setGlobalPrefix('api/v1'), por eso la url incluye /api/v1.
+    url: http://host.docker.internal:3011/api/v1
+    routes:
+      - name: productos-route
+        paths:
+          - /productos
+        # strip_path es true por defecto y Kong reenviaría "/productos" como "/".
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 60
+          policy: local
+      # P9-06: correlation id único por petición (antes era el valor fijo "kong-generado").
+      - name: correlation-id
+        config:
+          header_name: X-Correlation-Id
+          generator: uuid
+          echo_downstream: true

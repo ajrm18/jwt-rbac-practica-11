@@ -1,0 +1,34 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "testRegex": "test/.*\\.e2e-spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "collectCoverageFrom": [
+    "src/**/*.ts",
+    "!src/main.ts",
+    "!src/**/*.spec.ts"
+  ],
+  "coverageDirectory": "coverage-e2e",
+  "coverageReporters": [
+    "text-summary",
+    "lcov"
+  ],
+  "coverageThreshold": {
+    "global": {
+      "statements": 85,
+      "branches": 60,
+      "functions": 80,
+      "lines": 85
+    }
+  },
+  "setupFiles": [
+    "<rootDir>/test/entorno-e2e.ts"
+  ]
+}

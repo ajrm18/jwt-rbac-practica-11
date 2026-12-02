@@ -1,0 +1,31 @@
+# Evidencia Paso 0 y Paso 1 - Practica 11 (2026-12-01T18:33Z)
+
+## Paso 0: linea base SIN autenticacion (antes de los guards)
+Contenedores propios: postgres-p11 (127.0.0.1:5436, base productos_p11) y kong-p11 (127.0.0.1:8010 proxy, 8011 admin)
+$ curl.exe -s http://localhost:3011/api/v1/health
+{"status":"ok","baseDatos":"conectada"}
+$ curl.exe -s -w "%{http_code}" http://localhost:3011/api/v1/productos   (sin token)
+[{"id":1,"nombre":"Teclado mecanico RGB","precio":55,"categoria":"electronica"},{"id":2,"nombre":"Mouse inalambrico","precio":19.5,"categoria":null}]
+-> HTTP 200
+$ curl.exe -s -i http://localhost:8010/productos   (por Kong, sin token)
+HTTP/1.1 200 OK
+X-Correlation-Id: e7a8ff10-8d2f-442d-b24b-fefc8ab17e0b
+Via: kong/3.6.1
+
+## Paso 1: dependencias (npm ls)
+nestjs-productos-api@0.0.1 C:\Users\HP\Downloads\1\jwt-rbac-practica-11\nestjs-productos-api
+├── @nestjs/jwt@12.0.5
+├─┬ @nestjs/passport@12.0.2
+│ └── passport@0.7.0 deduped
+├── @types/bcrypt@6.0.0
+├── @types/passport-jwt@4.0.2
+├── bcrypt@6.0.0
+├── passport-jwt@4.0.1
+└── passport@0.7.0
+
+
+Peer deps contra NestJS 12: @nestjs/jwt 12.0.5 -> @nestjs/common ^12.0.0 incluido; @nestjs/passport 12.0.2 -> ^11||^12 y passport ^0.7.0 (instalado 0.7.0).
+bcrypt 6.0.0 carga el binario precompilado (no hizo falta bcryptjs):
+  bcrypt.compareSync -> true | prefijo del hash $2b$10$
+Imports en tiempo de ejecucion (la API compila a CommonJS: module nodenext sin "type": "module"):
+  require(@nestjs/jwt).JwtService: function | require(passport-jwt).Strategy: function
