@@ -6,8 +6,10 @@
 //
 // Ojo con el "último carácter": una firma HS256 son 32 bytes = 43 caracteres base64url; el último
 // solo aporta 4 bits útiles y 2 de relleno. Si se cambia por otro que difiere solo en esos 2 bits,
-// la firma decodificada es la MISMA y el token sigue siendo válido (falso "la API acepta tokens
-// alterados"). Por eso la prueba principal cambia un carácter del MEDIO de la firma.
+// la firma decodificada es la MISMA: un verificador que compare bytes aceptaría el token "alterado"
+// (falso "la API acepta tokens alterados"). Por eso la prueba principal cambia un carácter del MEDIO.
+// Medido en esta práctica: jsonwebtoken (la API) compara la firma como texto base64url y rechaza
+// también la variante de solo relleno (ver docs/evidencia-tokens.txt); Kong se mide en el Paso 7.
 const ALFABETO = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 const token = process.argv[2];

@@ -1,0 +1,105 @@
+Practica 11 - Paso 7: plugin jwt de Kong en /productos
+Fecha: 2026-12-01 21:08 -0500   Kong 3.6.1 DB-less (contenedor kong-p11, proxy 127.0.0.1:8010) -> API en host.docker.internal:3011
+Configuracion: kong-gateway/kong.yml (plantilla) + kong-gateway/entrypoint.sh
+  plugin jwt: key_claim_name=iss, claims_to_verify=[exp], header_names=[authorization], uri_param_names=[], cookie_names=[]
+  consumer productos-api-p11 con jwt_secrets key=productos-api-p11 (= iss de la API), HS256
+  /auth/login: ruta aparte, solo POST, sin plugin jwt (rate-limiting 10/min)
+
+== 1. Intento con {vault://env/kong-jwt-secret} (lo que pide probar la guia primero) ==
+La Admin API guardo la referencia sin resolver (secret={vault://env/kong-jwt-secret}) y el token VALIDO dio:
+  HTTP/1.1 401 Unauthorized / Server: kong/3.6.1 / {"message":"Invalid signature"}
+Conclusion: en Kong 3.6 el campo jwt_secrets.secret no es referenceable; Kong firma con el texto literal.
+Resultado completo de ese intento:
+  Token de viewer valido (referencia):
+  viewer_valido                token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+  firma_caracter_medio         token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+  firma_ultimo_solo_relleno    token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+  firma_ultimo_bit_util        token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+  payload_rol_admin            token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 
+  alg_none                     token=eyJhbGciOiJub25lIiwidHlw...(148 caracteres) -> HTTP 401 
+  token_expirado               token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 
+  sin_token                    token=...(0 caracteres) -> HTTP 401 
+
+== 2. Solucion aplicada: plantilla + entrypoint ==
+kong.yml tiene secret: "__JWT_SECRET__". entrypoint.sh lo reemplaza con la variable JWT_SECRET del contenedor
+(minimo 32 caracteres, solo base64/base64url) y escribe /tmp/kong.generado.yml (permisos 600) dentro del contenedor.
+Log del contenedor: entrypoint-p11: configuración generada en /tmp/kong.generado.yml a partir de /kong/kong.plantilla.yml
+Admin API (solo 127.0.0.1): consumer productos-api-p11 HS256, secreto de 64 caracteres, sin el marcador.
+
+== 3. Tokens del Paso 4 a traves de Kong ==
+Token de viewer valido (referencia):
+viewer_valido                token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 200 
+firma_caracter_medio         token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+firma_ultimo_solo_relleno    token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+firma_ultimo_bit_util        token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 
+payload_rol_admin            token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 
+alg_none                     token=eyJhbGciOiJub25lIiwidHlw...(148 caracteres) -> HTTP 401 
+token_expirado               token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 
+sin_token                    token=...(0 caracteres) -> HTTP 401 
+
+== 4. Cabeceras y cuerpos: quien responde cada 401 ==
+(Server: kong/... = respondio Kong y la peticion no llego a la API; Via: kong/... = Kong la dejo pasar y respondio la API)
+--- Login por Kong (ruta /auth/login sin plugin jwt)
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-login
+Via: kong/3.6.1
+{"message":"Credenciales inválidas","error":"Unauthorized","statusCode":401}
+--- GET /productos sin token
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-sin-token
+Server: kong/3.6.1
+{"message":"Unauthorized"}
+--- GET /productos firma alterada (caracter medio)
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-firma
+Server: kong/3.6.1
+{"message":"Invalid signature"}
+--- GET /productos firma alterada solo en bits de relleno del ultimo caracter
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-relleno
+Via: kong/3.6.1
+{"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+--- GET /productos payload con rol admin
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-payload
+Server: kong/3.6.1
+{"message":"Invalid signature"}
+--- GET /productos alg none
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-none
+Server: kong/3.6.1
+{"message":"Bad token; invalid alg"}
+--- GET /productos token expirado (firma correcta)
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-expirado
+Server: kong/3.6.1
+{"exp":"token expired"}
+--- GET /productos?jwt=<token valido> (token en la URL: no se acepta)
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-kong-url
+Server: kong/3.6.1
+{"message":"Unauthorized"}
+
+== 5. Prueba de que los 401 de Kong no llegan a la API ==
+Se envio cada peticion con un X-Correlation-Id propio (cid-kong-*) y luego se busco en el log de la API:
+  cid-kong-sin-token, cid-kong-firma, cid-kong-payload, cid-kong-none, cid-kong-expirado, cid-kong-url: 0 lineas
+  cid-kong-login (ruta publica):      llega a la API -> auth.login.failed motivo password_incorrecta
+  cid-kong-relleno (ver nota):        llega a la API -> auth.unauthorized motivo firma_invalida
+En total, de las 8 peticiones de esta seccion solo 2 dejaron lineas en el log de la API (4 lineas: 2 de acceso y 2 de auditoria).
+
+Nota sobre la trampa del ultimo caracter: la variante firma_ultimo_solo_relleno cambia solo los 2 bits de relleno
+del ultimo caracter base64url. Decodificada, la firma es identica, asi que Kong (que compara bytes) la deja pasar.
+La API (jsonwebtoken compara el texto base64url) la rechaza con 401. No es una falsificacion: la firma real no cambio.
+Por eso la prueba valida de 'firma alterada' es la del caracter del medio, que Kong rechaza con Invalid signature.
+
+== 6. Con token valido Kong deja pasar y los roles los decide la API ==
+--- GET /productos con token valido de viewer (pasa Kong, responde la API)
+HTTP/1.1 200 OK
+X-Correlation-Id: cid-kong-viewer-ok
+Via: kong/3.6.1
+--- DELETE /productos/1 con token valido de viewer (pasa Kong, la API responde 403)
+HTTP/1.1 403 Forbidden
+X-Correlation-Id: cid-kong-viewer-403
+Via: kong/3.6.1
+{"message":"No tienes permiso para esta operación","error":"Forbidden","statusCode":403}
+log de la API: {"timestamp":"2026-12-02T02:08:23.154Z","service":"productos-api-p11","event":"auth.forbidden","correlation_id":"cid-kong-viewer-403","status":"denied","metodo":"DELETE","ruta":"/api/v1/productos/1","usuario_id":2,"rol":"viewer","roles_requeridos":["admin"],"motivo":"rol_insuficiente"}

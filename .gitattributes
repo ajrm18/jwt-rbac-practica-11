@@ -1,0 +1,3 @@
+* text=auto
+*.sh text eol=lf
+kong-gateway/entrypoint.sh text eol=lf

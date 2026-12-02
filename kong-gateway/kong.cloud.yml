@@ -1,4 +1,5 @@
-# Configuracion declarativa para la NUBE (Render). Misma estructura que kong.yml, con las URLs publicas.
+# Configuracion declarativa para la NUBE (Render), Practica 11. PLANTILLA: el secreto del consumer lo pone
+# entrypoint.sh desde la variable JWT_SECRET (Kong 3.6 no resuelve {vault://...} en jwt_secrets.secret).
 # read_timeout de 90 s: Render Free duerme los servicios y el primer request tarda en despertarlos.
 _format_version: "3.0"
 
@@ -81,13 +82,14 @@ ca_certificates:
       HMUfpIBvFSDJ3gyICh3WZlXi/EjJKSZp4A==
       -----END CERTIFICATE-----
 
+
 services:
   - name: productos-service
-    # API de Productos del repo ajrm18/apisemana2 (prefijo global /api/v1).
-    url: https://apisemana2.onrender.com/api/v1
+    # API de la Practica 11 en Render (prefijo global /api/v1). No usa servicios de otras practicas.
+    url: https://ajrm18-p11-productos-api.onrender.com/api/v1
+    # Render Free duerme los servicios: el primer request puede tardar en despertarla.
     read_timeout: 90000
-    # P9-05: Kong verifica el certificado del upstream con las raices de ca_certificates
-    # (en Kong 3.6 el tls_verify de un service no usa el almacen de CA del sistema).
+    # P9-05: Kong verifica el certificado del upstream con las raices de ca_certificates.
     tls_verify: true
     tls_verify_depth: 3
     ca_certificates:
@@ -100,21 +102,29 @@ services:
           - /productos
         strip_path: false
     plugins:
+      # Paso 7: tokens ausentes, mal firmados o vencidos se rechazan aqui y no llegan a la API.
+      - name: jwt
+        config:
+          key_claim_name: iss
+          claims_to_verify:
+            - exp
+          header_names:
+            - authorization
+          uri_param_names: []
+          cookie_names: []
       - name: rate-limiting
         config:
-          minute: 5
+          minute: 60
           policy: local
-      - name: request-transformer
+      - name: correlation-id
         config:
-          add:
-            headers:
-              - "X-Correlation-Id:kong-generado"
+          header_name: X-Correlation-Id
+          generator: uuid
+          echo_downstream: true
 
-  - name: bff-productos-service
-    url: https://bff-productos-p9.onrender.com
+  - name: auth-service
+    url: https://ajrm18-p11-productos-api.onrender.com/api/v1
     read_timeout: 90000
-    # P9-05: Kong verifica el certificado del upstream con las raices de ca_certificates
-    # (en Kong 3.6 el tls_verify de un service no usa el almacen de CA del sistema).
     tls_verify: true
     tls_verify_depth: 3
     ca_certificates:
@@ -122,21 +132,23 @@ services:
       - 5b1f0a4e-1c2d-4e3f-8a9b-0c1d2e3f4a54
       - 5b1f0a4e-1c2d-4e3f-8a9b-0c1d2e3f4a5a
     routes:
-      - name: productos-completos-route
+      - name: auth-login-route
+        # Publico: sin plugin jwt.
         paths:
-          - /productos-completos
+          - /auth/login
+        methods:
+          - POST
         strip_path: false
     plugins:
-      # P9-04: el BFF tambien tiene limite (cada peticion genera dos llamadas aguas abajo).
       - name: rate-limiting
         config:
           minute: 10
           policy: local
-      - name: request-transformer
+      - name: correlation-id
         config:
-          add:
-            headers:
-              - "X-Correlation-Id:kong-generado"
+          header_name: X-Correlation-Id
+          generator: uuid
+          echo_downstream: true
 
   # Health check de Render para Kong: responde el propio Kong (sin upstream ni rate-limit).
   - name: kong-salud
@@ -151,3 +163,11 @@ services:
           status_code: 200
           message: "kong ok"
 
+consumers:
+  - username: productos-api-p11
+    jwt_secrets:
+      # key = claim iss de los tokens (JWT_ISSUER de la API en render.yaml).
+      - key: productos-api-p11
+        algorithm: HS256
+        # PLANTILLA: entrypoint.sh pone aqui la variable JWT_SECRET del servicio de Render.
+        secret: "__JWT_SECRET__"

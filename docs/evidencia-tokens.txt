@@ -1,0 +1,28 @@
+Practica 11 - Paso 4: tokens manipulados contra la API (sin Kong)
+Fecha: 2026-12-01 21:04 -0500   URL: GET http://localhost:3011/api/v1/productos
+Generado con: scripts/tokens-manipulados.mjs (a partir de un token real de viewer) y scripts/generar-token-expirado.mjs
+Los tokens se muestran recortados; el motivo sale del log de auditoria (evento auth.unauthorized) buscando el X-Correlation-Id de cada peticion.
+
+Token de viewer valido (referencia):
+viewer_valido                token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 200 
+firma_caracter_medio         token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 "motivo":"firma_invalida"
+firma_ultimo_solo_relleno    token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 "motivo":"firma_invalida"
+firma_ultimo_bit_util        token=eyJhbGciOiJIUzI1NiIsInR5...(193 caracteres) -> HTTP 401 "motivo":"firma_invalida"
+payload_rol_admin            token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 "motivo":"firma_invalida"
+alg_none                     token=eyJhbGciOiJub25lIiwidHlw...(148 caracteres) -> HTTP 401 "motivo":"sin_firma"
+token_expirado               token=eyJhbGciOiJIUzI1NiIsInR5...(192 caracteres) -> HTTP 401 "motivo":"token_expirado"
+sin_token                    token=...(0 caracteres) -> HTTP 401 "motivo":"sin_token"
+
+Que se cambio en cada variante:
+- firma_caracter_medio: un caracter en la MITAD de la firma. Es la prueba que pide la guia.
+- firma_ultimo_solo_relleno: el ultimo caracter de la firma cambia solo en los bits de relleno de base64url.
+  Trampa de la guia: al decodificar, esos bytes son identicos, asi que un verificador que compare bytes lo aceptaria.
+  jsonwebtoken compara la firma como texto base64url, por eso la API tambien lo rechaza. Por eso la prueba valida es la del caracter medio.
+- firma_ultimo_bit_util: el ultimo caracter cambia un bit que si forma parte de la firma.
+- payload_rol_admin: se reescribe el payload con rol=admin y se deja la firma original (escalada de privilegios).
+- alg_none: cabecera {"alg":"none"} y firma vacia. Se rechaza: la estrategia solo admite algorithms ['HS256'].
+- token_expirado: firmado con el JWT_SECRET correcto pero con exp en el pasado (ignoreExpiration: false).
+- sin_token: sin cabecera Authorization.
+
+Resultado: todas las variantes manipuladas dan 401; el token valido da 200.
+El cuerpo del 401 es siempre el mismo ({"message":"Token inválido o ausente"}); el motivo solo queda en el log interno.

@@ -1,14 +1,19 @@
-# Kong Gateway 3.6 en modo DB-less (declarativo) - Semana 8.
-# Sin "version:": la clave es obsoleta en Compose v2+ y solo genera una advertencia.
+# Kong 3.6 DB-less de la Practica 11 para desarrollo local (API en el puerto 3011 del equipo).
+# Uso: JWT_SECRET debe estar en el entorno (el mismo valor que usa la API), por ejemplo
+#   PowerShell: $env:JWT_SECRET = (Get-Content ..\nestjs-productos-api\.env | Select-String '^JWT_SECRET=').Line.Split('=',2)[1]
+#   docker compose up -d
+# El secreto no esta en kong.yml: entrypoint.sh lo inserta en /tmp/kong.generado.yml dentro del contenedor.
 services:
   kong:
     image: kong:3.6
-    # P9-11: sin container_name fijo (Compose genera <proyecto>-kong-1); usar siempre
-    # "docker compose exec kong ...". Kong tarda mas de 10 s en apagarse.
     stop_grace_period: 30s
+    entrypoint: ["/bin/sh", "/entrypoint-p11.sh"]
+    command: ["kong", "docker-start"]
     environment:
+      JWT_SECRET: "${JWT_SECRET:?Falta JWT_SECRET (el mismo de la API)}"
       KONG_DATABASE: "off"
-      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PLANTILLA: /kong/kong.plantilla.yml
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.generado.yml
       KONG_PROXY_LISTEN: 0.0.0.0:8000
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
       KONG_PROXY_ACCESS_LOG: /dev/stdout
@@ -16,10 +21,11 @@ services:
       KONG_ADMIN_ACCESS_LOG: /dev/stdout
       KONG_ADMIN_ERROR_LOG: /dev/stderr
     volumes:
-      - ./kong.yml:/kong/kong.yml:ro
+      - ./kong.yml:/kong/kong.plantilla.yml:ro
+      - ./entrypoint.sh:/entrypoint-p11.sh:ro
     ports:
       - "8000:8000"
-      # Admin API solo en el equipo local (no expuesta a la red).
+      # Admin API solo en el equipo local: muestra el secreto ya resuelto del consumer.
       - "127.0.0.1:8001:8001"
     extra_hosts:
       # En Docker Desktop ya existe; en Linux (CI) hace falta declararlo.
@@ -29,4 +35,3 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    restart: unless-stopped

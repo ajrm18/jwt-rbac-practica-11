@@ -1,0 +1,39 @@
+Practica 11 - Paso 6: registro de auditoria (una linea JSON por evento)
+Fecha: 2026-12-01 21:04 -0500   API: http://localhost:3011/api/v1 (src/common/audit-logger.ts)
+
+== Peticiones (cabeceras relevantes y cuerpo) ==
+1) Login admin correcto (cid-paso6-login-ok):
+HTTP/1.1 200 OK
+X-Correlation-Id: cid-paso6-login-ok
+2) Login con clave incorrecta (cid-paso6-clave-mala):
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-paso6-clave-mala
+{"message":"Credenciales inválidas","error":"Unauthorized","statusCode":401}
+3) Login con usuario inexistente (cid-paso6-sin-usuario):
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-paso6-sin-usuario
+{"message":"Credenciales inválidas","error":"Unauthorized","statusCode":401}
+4) Viewer intenta DELETE /productos/1 (cid-paso6-viewer-delete):
+HTTP/1.1 403 Forbidden
+X-Correlation-Id: cid-paso6-viewer-delete
+{"message":"No tienes permiso para esta operación","error":"Forbidden","statusCode":403}
+5) GET /productos sin token y sin X-Correlation-Id (la API genera cid-<uuid>):
+HTTP/1.1 401 Unauthorized
+X-Correlation-Id: cid-5eec6d26-7401-450f-b7ed-3cac0376f7ad
+{"message":"Token inválido o ausente","error":"Unauthorized","statusCode":401}
+
+== Lineas de auditoria en la salida de la API (stdout) ==
+{"timestamp":"2026-12-02T02:03:27.764Z","service":"productos-api-p11","event":"auth.unauthorized","correlation_id":"cid-paso4-sin_token","status":"denied","metodo":"GET","ruta":"/api/v1/productos","motivo":"sin_token"}
+{"timestamp":"2026-12-02T02:03:40.602Z","service":"productos-api-p11","event":"auth.login.success","correlation_id":"cid-paso6-login-ok","status":"success","email":"admin@curso.edu","usuario_id":1,"rol":"admin"}
+{"timestamp":"2026-12-02T02:03:41.517Z","service":"productos-api-p11","event":"auth.login.failed","correlation_id":"cid-paso6-clave-mala","status":"failed","email":"admin@curso.edu","motivo":"password_incorrecta"}
+{"timestamp":"2026-12-02T02:03:42.419Z","service":"productos-api-p11","event":"auth.login.failed","correlation_id":"cid-paso6-sin-usuario","status":"failed","email":"nadie@curso.edu","motivo":"usuario_inexistente"}
+{"timestamp":"2026-12-02T02:03:43.230Z","service":"productos-api-p11","event":"auth.login.success","correlation_id":"cid-paso6-login-viewer","status":"success","email":"viewer@curso.edu","usuario_id":2,"rol":"viewer"}
+{"timestamp":"2026-12-02T02:03:43.375Z","service":"productos-api-p11","event":"auth.forbidden","correlation_id":"cid-paso6-viewer-delete","status":"denied","metodo":"DELETE","ruta":"/api/v1/productos/1","usuario_id":2,"rol":"viewer","roles_requeridos":["admin"],"motivo":"rol_insuficiente"}
+{"timestamp":"2026-12-02T02:03:43.680Z","service":"productos-api-p11","event":"auth.unauthorized","correlation_id":"cid-5eec6d26-7401-450f-b7ed-3cac0376f7ad","status":"denied","metodo":"GET","ruta":"/api/v1/productos","motivo":"sin_token"}
+
+== Comprobaciones ==
+- Eventos: auth.login.success, auth.login.failed (motivo password_incorrecta / usuario_inexistente), auth.forbidden (rol_insuficiente), auth.unauthorized (sin_token).
+- Las dos fallas de login devuelven el mismo 401 'Credenciales inválidas'; el motivo solo esta en el log.
+- correlation_id: se usa el X-Correlation-Id entrante y se devuelve en la respuesta; si no llega, la API genera cid-<uuid> (caso 5).
+- Busqueda en el log completo de la API de: JWT_SECRET, ADMIN_PASSWORD, VIEWER_PASSWORD, la clave equivocada enviada, 'eyJ' (tokens) y '$2b$' (hashes bcrypt):
+  0 apariciones de cada uno. Ademas, la prueba unitaria audit-logger.spec.ts y la e2e 'no registra secretos' lo verifican en cada ejecucion.

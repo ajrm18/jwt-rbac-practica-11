@@ -1,6 +1,11 @@
 _format_version: "3.0"
 
-# Práctica 11: solo la ruta de productos de la P9 (sin el BFF) más el login.
+# Práctica 11 (local): solo productos (protegida con JWT) y el login (público). Sin el BFF de la P9.
+# PLANTILLA: el secreto HS256 NO está en este archivo. entrypoint.sh reemplaza __JWT_SECRET__
+# por la variable de entorno JWT_SECRET del contenedor (la misma que usa la API) y escribe
+# /tmp/kong.generado.yml dentro del contenedor. Se probó antes {vault://env/...}: Kong 3.6 no
+# resuelve referencias en jwt_secrets.secret (ver entrypoint.sh y docs/evidencia-kong.txt).
+
 services:
   - name: productos-service
     # La API usa setGlobalPrefix('api/v1'), por eso la url incluye /api/v1.
@@ -12,6 +17,20 @@ services:
         # strip_path es true por defecto y Kong reenviaría "/productos" como "/".
         strip_path: false
     plugins:
+      # Paso 7: Kong rechaza en el borde los tokens ausentes, mal firmados o vencidos;
+      # esas peticiones no llegan a la API. Los roles (403) los sigue decidiendo la API.
+      - name: jwt
+        config:
+          # El consumer se busca por el claim "iss" del token (= JWT_ISSUER de la API).
+          key_claim_name: iss
+          claims_to_verify:
+            - exp
+          # El token solo se acepta en la cabecera Authorization (no en la URL ni en cookies,
+          # donde quedaría en logs e historiales).
+          header_names:
+            - authorization
+          uri_param_names: []
+          cookie_names: []
       - name: rate-limiting
         config:
           minute: 60
@@ -22,3 +41,33 @@ services:
           header_name: X-Correlation-Id
           generator: uuid
           echo_downstream: true
+
+  - name: auth-service
+    url: http://host.docker.internal:3011/api/v1
+    routes:
+      - name: auth-login-route
+        # Público: sin el plugin jwt (es donde se obtiene el token).
+        paths:
+          - /auth/login
+        methods:
+          - POST
+        strip_path: false
+    plugins:
+      # Límite más bajo para frenar ataques de fuerza bruta contra el login.
+      - name: rate-limiting
+        config:
+          minute: 10
+          policy: local
+      - name: correlation-id
+        config:
+          header_name: X-Correlation-Id
+          generator: uuid
+          echo_downstream: true
+
+consumers:
+  - username: productos-api-p11
+    jwt_secrets:
+      # key = valor del claim iss de los tokens que firma la API.
+      - key: productos-api-p11
+        algorithm: HS256
+        secret: "__JWT_SECRET__"
