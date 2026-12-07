@@ -8,6 +8,8 @@ const aleatorio = (bytes: number) => randomBytes(bytes).toString('base64url');
 
 // bcrypt barato solo en pruebas (costoBcrypt lo ignora fuera de NODE_ENV=test).
 process.env.BCRYPT_COST ??= '4';
+// Límite de login alto en las e2e (hacen muchos logins seguidos); la prueba del 429 lo baja.
+process.env.LOGIN_LIMITE_POR_MINUTO ??= '1000';
 process.env.JWT_SECRET ??= aleatorio(48);
 process.env.JWT_ISSUER ??= 'productos-api-p11';
 process.env.ADMIN_PASSWORD ??= `prueba-admin-${aleatorio(9)}`;

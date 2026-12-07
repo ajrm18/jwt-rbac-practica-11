@@ -30,5 +30,6 @@
   },
   "setupFiles": [
     "<rootDir>/test/entorno-e2e.ts"
-  ]
+  ],
+  "testTimeout": 30000
 }

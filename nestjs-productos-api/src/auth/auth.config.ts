@@ -19,6 +19,21 @@ export function costoBcrypt(entorno: NodeJS.ProcessEnv = process.env): number {
   return COSTO_BCRYPT;
 }
 
+/**
+ * P11-01: los valores de .env.example contienen CAMBIAME y cumplen la longitud mínima a propósito.
+ * Si alguien copia .env.example sin cambiarlos, la API no debe arrancar con un secreto público.
+ */
+const MARCA_DE_EJEMPLO = /CAMBIAME/i;
+
+function rechazarValorDeEjemplo(nombres: string[], valores: (string | undefined)[]): void {
+  const deEjemplo = nombres.filter((_, i) => MARCA_DE_EJEMPLO.test(valores[i] ?? ''));
+  if (deEjemplo.length > 0) {
+    throw new Error(
+      `${deEjemplo.join(', ')} tiene el valor de ejemplo de .env.example (CAMBIAME); pon un valor propio`,
+    );
+  }
+}
+
 export interface ConfigJwt {
   secreto: string;
   emisor: string;
@@ -38,6 +53,7 @@ export function leerConfigJwt(config: Pick<ConfigService, 'get'>): ConfigJwt {
   if (!secreto) {
     throw new Error('Falta la variable de entorno JWT_SECRET (ver .env.example)');
   }
+  rechazarValorDeEjemplo(['JWT_SECRET'], [secreto]);
   if (secreto.length < LONGITUD_MINIMA_SECRETO) {
     throw new Error(`JWT_SECRET debe tener al menos ${LONGITUD_MINIMA_SECRETO} caracteres`);
   }
@@ -55,5 +71,6 @@ export function leerConfigUsuarios(config: Pick<ConfigService, 'get'>): ConfigUs
   if (faltantes.length > 0) {
     throw new Error(`Faltan las variables de entorno ${faltantes.join(', ')} (ver .env.example)`);
   }
+  rechazarValorDeEjemplo(['ADMIN_PASSWORD', 'VIEWER_PASSWORD'], [passwordAdmin, passwordViewer]);
   return { passwordAdmin: passwordAdmin as string, passwordViewer: passwordViewer as string };
 }

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configurarApp } from './../src/configurar-app';
+import { reiniciarLimiteLogin } from './../src/auth/limite-login.guard';
 
 const BASE = '/api/v1/productos';
 const LOGIN = '/api/v1/auth/login';
@@ -208,6 +209,32 @@ describe('Seguridad: JWT + RBAC + auditoría (e2e, Semana 11)', () => {
         expect(todo).not.toContain(prohibido);
       }
       expect(auditoria().map((e) => e.event)).toEqual(['auth.login.success', 'auth.login.failed', 'auth.forbidden']);
+    });
+  });
+
+  describe('P11-03: límite de intentos de login en la propia API', () => {
+    const guardado = process.env.LOGIN_LIMITE_POR_MINUTO;
+    beforeEach(() => {
+      reiniciarLimiteLogin();
+      process.env.LOGIN_LIMITE_POR_MINUTO = '3';
+    });
+    afterEach(() => {
+      process.env.LOGIN_LIMITE_POR_MINUTO = guardado;
+      reiniciarLimiteLogin();
+    });
+
+    it('al pasar el límite responde 429 con Retry-After, aunque la clave sea correcta, y lo registra', async () => {
+      for (let i = 0; i < 3; i++) await login('admin@curso.edu', 'clave-incorrecta').expect(401);
+      const res = await login('admin@curso.edu', process.env.ADMIN_PASSWORD).set('X-Correlation-Id', 'cid-e2e-limite').expect(429);
+      expect(res.body.message).toContain('Demasiados intentos');
+      expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+      expect(res.body).not.toHaveProperty('access_token');
+      expect(auditoria().at(-1)).toMatchObject({ event: 'auth.login.failed', motivo: 'limite_intentos', correlation_id: 'cid-e2e-limite' });
+    });
+
+    it('las rutas de productos no se ven afectadas por el límite del login', async () => {
+      for (let i = 0; i < 4; i++) await login('nadie@curso.edu', 'x').expect(i < 3 ? 401 : 429);
+      await http().get(BASE).set(conToken(tokenViewer)).expect(200);
     });
   });
 });

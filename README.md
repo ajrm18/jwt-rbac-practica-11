@@ -40,7 +40,7 @@ flowchart LR
 | Ruta | Sin token | viewer | admin |
 |---|---|---|---|
 | `GET /api/v1/health` | 200 | 200 | 200 |
-| `POST /api/v1/auth/login` | 200 (`{ access_token }`) o 401 "Credenciales inválidas" | — | — |
+| `POST /api/v1/auth/login` | 200 (`{ access_token }`), 401 "Credenciales inválidas" o 429 tras 10 intentos por minuto desde la misma IP | — | — |
 | `GET /api/v1/productos`, `GET /api/v1/productos/:id` | 401 | 200 | 200 |
 | `POST`, `PUT`, `PATCH`, `DELETE /api/v1/productos…` | 401 | 403 | 201 / 200 / 204 (o 400 si el cuerpo no cumple el esquema) |
 
@@ -62,7 +62,8 @@ La contraseña se entrega aparte: no está en el repositorio. Cada entorno la de
 | `ADMIN_PASSWORD`, `VIEWER_PASSWORD` | sí | Contraseñas de los usuarios de prueba (se guardan solo como hash bcrypt, coste 12) |
 | `JWT_ISSUER` | no | Claim `iss` (por defecto `productos-api-p11`); Kong busca el consumer por este valor |
 | `NODE_ENV` | no | `production` apaga `synchronize` y exige TLS hacia la base |
-| `PORT` | no | Puerto HTTP (3000 por defecto) |
+| `PORT` | no | Puerto HTTP. `.env.example` trae **3011**, que es donde Kong local (`kong-gateway/kong.yml`) busca la API; sin la variable, la API usa 3000 |
+| `LOGIN_LIMITE_POR_MINUTO` | no | Intentos de login por IP y por minuto en la propia API (10 por defecto). Kong tiene además su propio límite de 10/min |
 | `HTTPS_ENABLED`, `HTTPS_PORT`, `TLS_KEY_PATH`, `TLS_CERT_PATH` | no | Paso 8 (TLS local opcional, puerto 3443) |
 
 Para generar un `JWT_SECRET`:
@@ -95,8 +96,8 @@ docker compose up -d          # proxy en http://localhost:8000
 
 ```powershell
 '{"email":"viewer@curso.edu","password":"LA_CLAVE"}' | Out-File -Encoding ascii login.json
-curl.exe -s -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: application/json" --data-binary "@login.json"
-curl.exe -s http://localhost:3000/api/v1/productos -H "Authorization: Bearer EL_TOKEN"
+curl.exe -s -X POST http://localhost:3011/api/v1/auth/login -H "Content-Type: application/json" --data-binary "@login.json"
+curl.exe -s http://localhost:3011/api/v1/productos -H "Authorization: Bearer EL_TOKEN"
 Remove-Item login.json
 ```
 
@@ -106,7 +107,7 @@ Remove-Item login.json
 
 ```powershell
 $env:ADMIN_PASSWORD = '...'; $env:VIEWER_PASSWORD = '...'
-.\scripts\verificar-seguridad.ps1 -Api http://localhost:3000/api/v1 -Kong http://localhost:8000
+.\scripts\verificar-seguridad.ps1 -Api http://localhost:3011/api/v1 -Kong http://localhost:8000
 .\scripts\verificar-seguridad.ps1 -Api https://ajrm18-p11-productos-api.onrender.com/api/v1 -Kong https://ajrm18-p11-kong.onrender.com
 ```
 

@@ -12,7 +12,7 @@ cd nestjs-productos-api
 copy .env.example .env      # y cambiar todos los valores CAMBIAME
 npm ci
 npm run build
-npm run start:prod          # http://localhost:3000/api/docs (o el PORT del .env)
+npm run start:prod          # http://localhost:3011/api/docs (PORT=3011 del .env, el que usa Kong local)
 npm test -- --runInBand     # unitarias
 npm run test:e2e -- --runInBand --detectOpenHandles --forceExit   # e2e (necesita DATABASE_URL)
 ```

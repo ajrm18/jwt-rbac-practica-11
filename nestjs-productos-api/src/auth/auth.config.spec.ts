@@ -56,3 +56,26 @@ describe('costoBcrypt', () => {
     expect(costoBcrypt({ NODE_ENV: 'test' })).toBe(12);
   });
 });
+
+describe('valores de ejemplo de .env.example (P11-01)', () => {
+  it('rechaza el JWT_SECRET de ejemplo aunque tenga 32 caracteres o más', () => {
+    expect(() =>
+      leerConfigJwt(config({ JWT_SECRET: 'CAMBIAME-esto-es-solo-un-ejemplo-de-al-menos-32-caracteres' }) as never),
+    ).toThrow('JWT_SECRET tiene el valor de ejemplo');
+  });
+
+  it('rechaza las contraseñas de ejemplo y nombra las variables', () => {
+    expect(() =>
+      leerConfigUsuarios(
+        config({ ADMIN_PASSWORD: 'CAMBIAME-clave-del-admin', VIEWER_PASSWORD: 'cambiame-clave-del-viewer' }) as never,
+      ),
+    ).toThrow('ADMIN_PASSWORD, VIEWER_PASSWORD tiene el valor de ejemplo');
+  });
+
+  it('acepta valores propios', () => {
+    expect(leerConfigUsuarios(config({ ADMIN_PASSWORD: 'clave-propia-1', VIEWER_PASSWORD: 'clave-propia-2' }) as never)).toEqual({
+      passwordAdmin: 'clave-propia-1',
+      passwordViewer: 'clave-propia-2',
+    });
+  });
+});

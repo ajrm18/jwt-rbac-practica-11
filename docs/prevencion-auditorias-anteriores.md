@@ -22,7 +22,7 @@ Criterio: hallazgos que aparecen en dos o más auditorías, o con severidad Medi
 | R15 | Acciones de GitHub deprecadas / `ubuntu-latest` | P3-16, P4-13 | `ubuntu-24.04`, `actions/checkout@v5`, `actions/setup-node@v5` |
 | R16 | Vulnerabilidades por dependencias sin uso | P4-18, P5-14, P6-03, P8-11, P9-14 | Solo las dependencias que pide la guía (`@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt`, `bcrypt` y sus tipos); `npm audit --omit=dev` en la auditoría |
 | R17 | Secretos o URLs fijas | P5-06, P9-03 (y P1-10…P9-18 como control) | `JWT_SECRET` (≥ 32 caracteres, sin valor por defecto), `ADMIN_PASSWORD`, `VIEWER_PASSWORD` y `DATABASE_URL` solo por variable de entorno (`sync: false`); el secreto del consumer de Kong tampoco está en `kong.yml`; `.env.example` con valores `CAMBIAME`; `git log -p --all` revisado antes de cada push |
-| R18 | Configuración insegura en producción | P3-04, P5-04, P8-09, P9-05/10 | `synchronize` apagado y `migrationsRun` en producción; tokens de 15 min, HS256 fijo y `iss` verificado; Admin API de Kong sin exponer |
+| R18 | Configuración insegura en producción | P3-04, P5-04, P8-09, P9-05/10 | `synchronize` apagado y `migrationsRun` en producción; tokens de 15 min, HS256 fijo y `iss` verificado; Admin API de Kong sin exponer; la API no arranca con los valores `CAMBIAME` de `.env.example` (P11-01) |
 | R19 | Documentación desactualizada o con marcadores | P1-07, P3-09, P4-06, P5-11 | README y BITACORA con links reales, correcciones a la guía y resultados medidos; la comparación y el campo manual de la declaración de IA quedan para Anthony, marcados como tales |
 | R20 | Logs de error ruidosos o sin motivo | P3-17, P5-08, P6-02, P7-09, P8-08 | Una línea JSON por evento de seguridad con `motivo` (`firma_invalida`, `token_expirado`, `sin_firma`, `rol_insuficiente`, `password_incorrecta`…) |
 | R21 | Accesibilidad / favicon | P1-03, P4-08, P4-14 | No aplica: la única interfaz es Swagger UI |
@@ -41,6 +41,7 @@ Criterio: hallazgos que aparecen en dos o más auditorías, o con severidad Medi
 | R34 | Healthcheck que miente (responde OK sin comprobar dependencias) | P7-07 | `/api/v1/health` responde desde la misma app que valida tokens; el Kong de Render usa su `/status` |
 | R35 | Datos sensibles en logs | (nuevo en la P11) | `limpiarCampos` descarta las claves `password`, `token`, `authorization`, `secret`… y los valores con forma de JWT, `Bearer` o hash bcrypt; prueba unitaria y e2e |
 | R36 | Enumeración de usuarios por mensaje o tiempo | (nuevo en la P11) | Mismo 401 y mismo mensaje en los dos fallos; `bcrypt.compare` contra un hash ficticio cuando el email no existe |
+| R37 | Defensa solo en el gateway cuando el backend también es público | P11-03 | Límite de intentos de login en la propia API (`LimiteLoginGuard`, 10/min por IP, `CF-Connecting-IP` en Render) además del de Kong |
 
 ## Hechos de la API verificados antes de empezar
 
