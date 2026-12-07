@@ -48,6 +48,8 @@ Código y configuración de la API (`src/auth/`, `src/common/`, `src/https-optio
 | Informativa | 10 | P11-07 … P11-16 |
 | **Total** | **16** | Además, un falso negativo de `verificar-seguridad` en la nube (Cloudflare reescribe `Server`) se corrigió durante el despliegue, antes de esta auditoría, en `035234c` |
 
+**Después de las correcciones (sección 12):** quedan abiertos 0 Críticos, 0 Altos, 0 Medios y 3 Bajos (P11-04, P11-05 y P11-06, que el autor decidió no corregir). Las Informativas se mantienen como decisiones aceptadas; se agrega P11-17.
+
 Ningún hallazgo permite saltarse la autenticación ni la autorización. Todos los tokens manipulados se rechazan en local, en el CI y en la nube. Los hallazgos Medios son configuraciones inseguras *posibles* (P11-01), documentación que lleva a un fallo (P11-02) y defensa incompleta contra la fuerza bruta cuando se evita Kong (P11-03).
 
 ### Resultados de los comandos (clon limpio, `035234c`)
@@ -100,7 +102,7 @@ Ningún hallazgo permite saltarse la autenticación ni la autorización. Todos l
 - **Causa:** la validación solo mira la presencia y la longitud. El valor de ejemplo cumple la longitud mínima a propósito, para que se vea "válido".
 - **Impacto:** el README indica `copy .env.example .env`. Si alguien olvida cambiar los valores (o los copia a Render), la API arranca firmando con un secreto que está publicado en GitHub. Cualquiera puede fabricar un token `rol: admin` válido, que también pasaría Kong si comparte ese secreto. La configuración actual de la nube **no** está afectada: usa secretos generados al azar.
 - **Recomendación:** rechazar al arrancar cualquier `JWT_SECRET`, `ADMIN_PASSWORD` o `VIEWER_PASSWORD` que contenga `CAMBIAME`, con el mismo estilo de mensaje de las otras validaciones. Agregar prueba unitaria.
-- **Estado:** abierto.
+- **Estado:** **Corregido** en `f603d77`. Verificado en local: con `.env.example` sin cambiar, la API termina con `JWT_SECRET tiene el valor de ejemplo de .env.example (CAMBIAME); pon un valor propio` (código de salida 1). Tres pruebas unitarias nuevas.
 
 #### P11-02 · El flujo local del README no funciona con Kong: la API queda en el 3000 y Kong apunta al 3011
 - **Archivo y línea:** `nestjs-productos-api/.env.example:7` (`PORT=3000`); `README.md` (secciones "Ejecutar en local", "Usar el token" y "Verificación", con `localhost:3000` y `-Kong http://localhost:8000`); `kong-gateway/kong.yml:12,46` (`http://host.docker.internal:3011/api/v1`).
@@ -109,7 +111,7 @@ Ningún hallazgo permite saltarse la autenticación ni la autorización. Todos l
 - **Causa:** el `kong.yml` local se escribió para el puerto propio de la práctica (3011, R13), y `.env.example` y el README conservan el 3000 de la Semana 7.
 - **Impacto:** quien siga el README (el docente, o el autor en la demo) ve un 502 y un FAIL en la verificación local, aunque el código esté bien.
 - **Recomendación:** `PORT=3011` en `.env.example` y usar `localhost:3011` en el README; o bien documentar que Kong local espera la API en el 3011.
-- **Estado:** abierto.
+- **Estado:** **Corregido** en `f603d77`. `PORT=3011` en `.env.example`, y el README y el README de la API usan `localhost:3011`. Verificado en local: API arrancada con el `PORT` de `.env.example` + Kong local → `verificar-seguridad.sh` **11 PASS, 0 FAIL**.
 
 #### P11-03 · El límite de intentos de login solo existe en Kong, y la API de Render se puede llamar directamente
 - **Archivo y línea:** `kong-gateway/kong.cloud.yml` (`auth-service`, `rate-limiting minute: 10`); `nestjs-productos-api/src/auth/auth.controller.ts` (sin límite propio); la URL pública `https://ajrm18-p11-productos-api.onrender.com`.
@@ -120,7 +122,7 @@ Ningún hallazgo permite saltarse la autenticación ni la autorización. Todos l
 - **Causa:** el freno contra la fuerza bruta se puso solo en el gateway. En Render cada servicio tiene su propia URL pública, así que Kong se puede evitar.
 - **Impacto:** se pueden probar contraseñas contra `admin@curso.edu` a la velocidad que permita bcrypt (coste 12, unos 1,6 s por intento en Render free), sin límite. La autenticación de las demás rutas no se puede evitar: la API valida el JWT por su cuenta.
 - **Recomendación:** un límite en la propia API para `POST /auth/login` (por ejemplo, `@nestjs/throttler` con 5–10 intentos por minuto y por IP, tomando `CF-Connecting-IP` en Render), o documentar la limitación como decisión aceptada.
-- **Estado:** abierto.
+- **Estado:** **Corregido** en `f603d77`. Se usó `LimiteLoginGuard` (sin dependencias nuevas, R16): 10 intentos por minuto y por IP (`LOGIN_LIMITE_POR_MINUTO`), con `CF-Connecting-IP` en Render; responde 429 con `Retry-After` y registra `auth.login.failed` con `motivo: limite_intentos`. Verificado con 5 pruebas unitarias, 2 e2e, en local (`401 ×6`, luego 429, porque `verificar-seguridad` ya había usado 4 intentos en ese minuto) y **en la nube contra la API directa: `401 ×10` y luego `429 ×2`, `Retry-After: 44`**. Queda el límite conocido P11-17.
 
 ### Baja
 
@@ -165,6 +167,7 @@ Ningún hallazgo permite saltarse la autenticación ni la autorización. Todos l
 | P11-14 | En este equipo `curl.exe` falla contra Render con `CRYPT_E_NO_REVOCATION_CHECK` (antivirus, R25) | La verificación usó un `.curlrc` temporal con `ssl-no-revoke` (el certificado se sigue verificando) y `fetch` de Node. No afecta a otros equipos ni al CI |
 | P11-15 | `LoginDto` limita la contraseña a 72 **caracteres** con `@MaxLength(72)`, pero el límite de bcrypt es de 72 **bytes**: con caracteres multibyte, lo que pase de 72 bytes se ignora al comparar | Bajo impacto: las contraseñas las define el autor por variable de entorno. Se documenta |
 | P11-16 | Swagger (`/api/docs`) es público en producción | Aceptado: es la documentación de la API que pide el curso; las operaciones siguen exigiendo token |
+| P11-17 | (Surgió con la corrección de P11-03.) Kong llama a la API por su URL pública, así que la API ve la IP de salida de Kong: todos los logins que pasan por Kong comparten un único cupo de 10 por minuto en la API, además del límite de 10/min por cliente que aplica Kong | Aceptado para el uso del curso (pocos usuarios). Si hiciera falta más, se sube `LOGIN_LIMITE_POR_MINUTO` en Render |
 
 ## 6. Qué se comprobó sin problemas
 
@@ -317,4 +320,31 @@ Los tres se corrigen con cambios pequeños y comprobables. Los Bajos son de mant
 
 ## 12. Correcciones aplicadas tras la auditoría
 
-_(pendiente de la decisión del autor sobre qué hallazgos corregir)_
+El autor decidió corregir **solo los hallazgos Medios**. Los Bajos (P11-04, P11-05 y P11-06) quedan abiertos y documentados.
+
+| ID | Severidad | Estado | Commit | Verificación |
+|---|---|---|---|---|
+| P11-01 | Media | Corregido | `f603d77` | 3 pruebas unitarias; la API no arranca con `.env.example` sin cambiar (código de salida 1, mensaje claro) |
+| P11-02 | Media | Corregido | `f603d77` | Flujo del README con el `PORT` de `.env.example` + Kong local: `verificar-seguridad` 11/11 (antes 9/11 con 502) |
+| P11-03 | Media | Corregido | `f603d77` | 5 unitarias + 2 e2e; local: 429 al pasar el límite, con `Retry-After` y evento de auditoría; nube, API directa: `401 ×10` y luego 429 |
+| P11-04 | Baja | Abierto (decisión del autor) | — | — |
+| P11-05 | Baja | Abierto (decisión del autor). Solo se agregó la fila R37 y la nota de P11-01 en R18 de la tabla de prevención | `f603d77` | — |
+| P11-06 | Baja | Abierto (decisión del autor) | — | — |
+
+Cambio adicional necesario: `test/jest-e2e.json` con `testTimeout: 30000`. La suite de seguridad, con la prueba nueva, superó en este equipo el límite por defecto de 5 s en el `beforeAll` (arrancar `AppModule` con la base real y dos logins).
+
+### Informativas que no se corrigen
+P11-07 a P11-17, por las razones de la tabla de la sección 5. P11-13 sigue pendiente del autor: revisar los logs de Render.
+
+### Pruebas repetidas tras las correcciones (`f603d77`)
+
+| Prueba | Resultado |
+|---|---|
+| `npm run lint` / `npm run build` | sin advertencias / ok |
+| `npm test -- --runInBand` | **91/91** (12 suites) |
+| `npm run test:e2e -- --runInBand --detectOpenHandles --forceExit` | **43/43** |
+| CI de `f603d77` (job API y job Kong) | **success** |
+| Despliegue automático en Render (`checksPass`) | Nueva versión en línea a las 22:12 UTC del 2026-12-07 (Swagger documenta el 429 del login) |
+| `verificar-seguridad.sh` y `.ps1` contra la nube | **11 PASS, 0 FAIL** en los dos |
+| 12 logins fallidos directos a la API en Render | `401 ×10`, luego `429 ×2` |
+

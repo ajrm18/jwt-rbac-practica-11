@@ -117,3 +117,15 @@ Blueprint `practica-11` con dos servicios (`ajrm18-p11-productos-api`, `ajrm18-p
 Corrección encontrada en la nube: Render pasa por Cloudflare, que cambia la cabecera `Server` a `cloudflare` y deja la original en `x-render-origin-server`. La comprobación 11 dio FAIL aunque Kong respondió bien (falso negativo). El script ahora acepta esa cabecera y exige `X-Kong-Response-Latency`, que Kong solo pone en sus propias respuestas.
 
 Pendiente de Anthony: buscar en los logs de Render los `correlation_id` listados al final de `docs/evidencia-nube.txt`. No se usó la clave de API de Render.
+
+## 7. Auditoría y correcciones
+
+Informe completo: [docs/AUDITORIA_PRACTICA_11.md](docs/AUDITORIA_PRACTICA_11.md) (copia de `au\AUDITORIA_PRACTICA_11.md`). Hay 16 hallazgos (0 Críticos, 0 Altos, 3 Medios, 3 Bajos y 10 Informativos), más un Informativo nuevo (P11-17) que surgió con la corrección de P11-03.
+
+| ID | Corrección (`f603d77`) | Verificación |
+|---|---|---|
+| P11-01 | La API no arranca con los valores `CAMBIAME` de `.env.example` | Prueba unitaria; arranque con `.env.example` sin cambiar → error claro y código 1 |
+| P11-02 | `PORT=3011` en `.env.example` y en el README (donde Kong local espera la API) | Flujo del README + Kong local: 11/11 |
+| P11-03 | Límite de 10 logins por minuto y por IP en la propia API (429 + `Retry-After` + `auth.login.failed` con motivo `limite_intentos`) | Unitarias y e2e; en Render, API directa: `401 ×10` y luego 429 |
+
+Los Bajos (P11-04, P11-05 y P11-06) quedan abiertos por decisión del autor. Tras las correcciones: unitarias 91/91, e2e 43/43, CI en verde y `verificar-seguridad` 11/11 contra la nube.

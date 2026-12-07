@@ -117,15 +117,15 @@ $env:ADMIN_PASSWORD = '...'; $env:VIEWER_PASSWORD = '...'
 
 | Prueba | Resultado |
 |---|---|
-| Unitarias | 83/83 |
-| e2e (Postgres real) | 41/41 |
+| Unitarias | 91/91 |
+| e2e (Postgres real) | 43/43 |
 | `verificar-seguridad` local (`.sh` y `.ps1`) | 11/11 PASS |
 | `verificar-seguridad` en el CI y contra la nube (Render + Neon) | 11/11 PASS (`docs/evidencia-nube.txt`) |
 | Tokens manipulados (API y Kong) | 401 en todas las variantes (`docs/evidencia-tokens.txt`, `docs/evidencia-kong.txt`) |
 | Logs de auditoría | 0 secretos en el log (`docs/evidencia-logs.txt`) |
 | TLS local | 200 con `-k`, rechazado sin `-k` (`docs/evidencia-tls.txt`) |
 
-El detalle, el clon limpio, el CI y la nube están en la [bitácora](BITACORA.md).
+Auditoría: [docs/AUDITORIA_PRACTICA_11.md](docs/AUDITORIA_PRACTICA_11.md) (3 hallazgos Medios corregidos). El detalle, el clon limpio, el CI y la nube están en la [bitácora](BITACORA.md).
 
 ## Correcciones a la guía (resumen)
 
